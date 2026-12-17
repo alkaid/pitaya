@@ -34,8 +34,10 @@ import (
 	pcontext "github.com/alkaid/pitaya/v2/context"
 )
 
-// ReportTimingFromCtx reports the latency from the context
-func ReportTimingFromCtx(ctx context.Context, reporters []Reporter, typ string, err error) {
+// ReportTimingFromCtx reports the latency since the start time stored in the context.
+// metric 区分前端 handler 端到端耗时（ResponseTime）与 RPC 调用方耗时（RPCClientResponseTime）：
+// 前端转发时两者的 route 相同，必须落在不同指标里，不能靠标签区分后再合并查看。
+func ReportTimingFromCtx(ctx context.Context, reporters []Reporter, metric string, err error) {
 	if ctx == nil {
 		return
 	}
@@ -58,11 +60,10 @@ func ReportTimingFromCtx(ctx context.Context, reporters []Reporter, typ string, 
 		tags := getTags(ctx, map[string]string{
 			"route":  route.(string),
 			"status": status,
-			"type":   typ,
 			"code":   strconv.Itoa(code),
 		})
 		for _, r := range reporters {
-			r.ReportSummary(ResponseTime, tags, float64(elapsed.Nanoseconds()))
+			r.ReportSummary(metric, tags, float64(elapsed.Nanoseconds()))
 		}
 	}
 }

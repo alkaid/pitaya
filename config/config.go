@@ -3,8 +3,8 @@ package config
 import (
 	"time"
 
-	"github.com/go-redis/redis/v8"
 	"github.com/alkaid/pitaya/v2/metrics/models"
+	"github.com/go-redis/redis/v8"
 )
 
 // PitayaConfig provides all the configuration for a pitaya app
@@ -527,13 +527,16 @@ func NewCustomMetricsSpec(config *Config) *models.CustomMetricsSpec {
 
 // Metrics provides configuration for all metrics related configurations
 type MetricsConfig struct {
-	Period           time.Duration            `mapstructure:"period"`
-	Game             string                   `mapstructure:"game"`
-	AdditionalLabels map[string]string        `mapstructure:"additionallabels"`
-	ConstLabels      map[string]string        `mapstructure:"constlabels"`
-	Custom           models.CustomMetricsSpec `mapstructure:"custom"`
-	Prometheus       *PrometheusConfig        `mapstructure:"prometheus"`
-	Statsd           *StatsdConfig            `mapstructure:"statsd"`
+	Period           time.Duration     `mapstructure:"period"`
+	Game             string            `mapstructure:"game"`
+	AdditionalLabels map[string]string `mapstructure:"additionallabels"`
+	ConstLabels      map[string]string `mapstructure:"constlabels"`
+	// RPCClientObjectives 为 RPC 调用方耗时 summary 的分位数目标（分位数: 允许误差）。
+	// 默认为空，只导出 _sum/_count；每个服务、路由、状态码组合都会按配置的分位数个数增加序列，按需开启。
+	RPCClientObjectives map[float64]float64      `mapstructure:"rpcclientobjectives"`
+	Custom              models.CustomMetricsSpec `mapstructure:"custom"`
+	Prometheus          *PrometheusConfig        `mapstructure:"prometheus"`
+	Statsd              *StatsdConfig            `mapstructure:"statsd"`
 }
 
 // newDefaultPrometheusConfig provides default configuration for PrometheusReporter

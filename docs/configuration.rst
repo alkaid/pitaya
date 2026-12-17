@@ -276,6 +276,10 @@ Metrics Reporting
     - 15s
     - string
     - Period that system metrics will be reported
+  * - pitaya.metrics.rpcclientobjectives
+    - map[float64]float64{}
+    - map[float64]float64
+    - Quantile objectives of the RPC client response time summary. Empty by default, which only exports _sum and _count; each objective adds one series per route, status and code combination
   * - pitaya.metrics.custom.counters
     - []map[string]interface{}
     - []map[string]interface

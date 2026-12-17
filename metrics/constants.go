@@ -1,8 +1,13 @@
 package metrics
 
 var (
-	// ResponseTime reports the response time of handlers and rpc
+	// ResponseTime reports the end-to-end time of client messages on the frontend handler,
+	// from message decode until the response is written, so it already contains ProcessDelay.
 	ResponseTime = "response_time_ns"
+	// RPCClientResponseTime reports the caller-side time of request/response RPCs.
+	// It is a separate metric from ResponseTime because frontend forwards reuse the same route
+	// for both the client handler and the backend RPC, and RPC usually needs no quantiles.
+	RPCClientResponseTime = "rpc_client_response_time_ns"
 	// ConnectedClients represents the number of current connected clients in frontend servers
 	ConnectedClients = "connected_clients"
 	// CountServers counts the number of servers of different types

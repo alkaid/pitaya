@@ -83,7 +83,14 @@ Pitaya has support for metrics reporting, it comes with Prometheus and Statsd su
 
 The list of metrics reported by the `Reporter` is: 
 
-- Response time: the time to process a message, in nanoseconds. It is segmented
+- Response time (`pitaya_handler_response_time_ns`): the end-to-end time of a
+  client message on the frontend, from decoding the message until its response is
+  written, in nanoseconds. It already contains the process delay. It is segmented
+  by route, status, server type and response code;
+- RPC client response time (`pitaya_rpc_client_response_time_ns`): the
+  caller-side time of request/response RPCs, in nanoseconds. Notify and Fork
+  messages are not measured because they do not wait for a reply. Quantiles are
+  disabled by default (see `pitaya.metrics.rpcclientobjectives`). It is segmented
   by route, status, server type and response code;
 - Process delay time: the delay to start processing a message, in nanoseconds;
   It is segmented by route and server type;

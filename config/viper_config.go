@@ -156,6 +156,7 @@ func (c *Config) fillDefaultValues() {
 		"pitaya.metrics.constLabels":                       pitayaConfig.Metrics.ConstLabels,
 		"pitaya.metrics.custom":                            pitayaConfig.Metrics.Custom,
 		"pitaya.metrics.period":                            pitayaConfig.Metrics.Period,
+		"pitaya.metrics.rpcclientobjectives":               pitayaConfig.Metrics.RPCClientObjectives,
 		"pitaya.metrics.prometheus.enabled":                pitayaConfig.Metrics.Prometheus.Enabled,
 		"pitaya.metrics.prometheus.port":                   pitayaConfig.Metrics.Prometheus.Port,
 		"pitaya.metrics.statsd.enabled":                    pitayaConfig.Metrics.Statsd.Enabled,

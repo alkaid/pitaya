@@ -29,11 +29,11 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/alkaid/pitaya/v2/config"
 	"github.com/alkaid/pitaya/v2/constants"
 	"github.com/alkaid/pitaya/v2/metrics/models"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 var (
@@ -43,13 +43,12 @@ var (
 
 // PrometheusReporter reports metrics to prometheus
 type PrometheusReporter struct {
-	serverType            string
-	game                  string
-	countReportersMap     map[string]*prometheus.CounterVec
-	summaryReportersMap   map[string]*prometheus.SummaryVec
-	histogramReportersMap map[string]*prometheus.HistogramVec
-	gaugeReportersMap     map[string]*prometheus.GaugeVec
-	additionalLabels      map[string]string
+	serverType          string
+	game                string
+	countReportersMap   map[string]*prometheus.CounterVec
+	summaryReportersMap map[string]*prometheus.SummaryVec
+	gaugeReportersMap   map[string]*prometheus.GaugeVec
+	additionalLabels    map[string]string
 }
 
 func (p *PrometheusReporter) registerCustomMetrics(
@@ -68,20 +67,6 @@ func (p *PrometheusReporter) registerCustomMetrics(
 				ConstLabels: constLabels,
 			},
 			append(additionalLabelsKeys, summary.Labels...),
-		)
-	}
-
-	for _, histogram := range spec.Histograms {
-		p.histogramReportersMap[histogram.Name] = prometheus.NewHistogramVec(
-			prometheus.HistogramOpts{
-				Namespace:   "pitaya",
-				Subsystem:   histogram.Subsystem,
-				Name:        histogram.Name,
-				Help:        histogram.Help,
-				Buckets:     histogram.Buckets,
-				ConstLabels: constLabels,
-			},
-			append(additionalLabelsKeys, histogram.Labels...),
 		)
 	}
 
@@ -114,6 +99,7 @@ func (p *PrometheusReporter) registerCustomMetrics(
 
 func (p *PrometheusReporter) registerMetrics(
 	constLabels, additionalLabels map[string]string,
+	rpcClientObjectives map[float64]float64,
 	spec *models.CustomMetricsSpec,
 ) {
 
@@ -128,29 +114,31 @@ func (p *PrometheusReporter) registerMetrics(
 
 	p.registerCustomMetrics(constLabels, additionalLabelsKeys, spec)
 
-	// HandlerResponseTimeMs summary
+	// 前端 handler 端到端耗时：只由前端服务上报，保留分位数用于观察玩家感知的长尾。
 	p.summaryReportersMap[ResponseTime] = prometheus.NewSummaryVec(
 		prometheus.SummaryOpts{
 			Namespace:   "pitaya",
 			Subsystem:   "handler",
 			Name:        ResponseTime,
-			Help:        "the time to process a msg in nanoseconds",
+			Help:        "the time from receiving a client msg to writing its response in nanoseconds",
 			Objectives:  map[float64]float64{0.7: 0.02, 0.95: 0.005, 0.99: 0.001},
 			ConstLabels: constLabels,
 		},
-		append([]string{"route", "status", "type", "code"}, additionalLabelsKeys...),
+		append([]string{"route", "status", "code"}, additionalLabelsKeys...),
 	)
 
-	p.histogramReportersMap[ResponseTime] = prometheus.NewHistogramVec(
-		prometheus.HistogramOpts{
+	// RPC 调用方耗时：每个服务都会上报，标签组合远多于 handler。
+	// 分位数按配置开启，未配置时只导出 _sum/_count，可算 QPS 和平均耗时而不额外占用分位数序列。
+	p.summaryReportersMap[RPCClientResponseTime] = prometheus.NewSummaryVec(
+		prometheus.SummaryOpts{
 			Namespace:   "pitaya",
-			Subsystem:   "handler",
+			Subsystem:   "rpc_client",
 			Name:        ResponseTime,
-			Help:        "the time to process a msg in nanoseconds",
-			Buckets:     []float64{1, 5, 10, 50, 100, 300, 500, 1000, 5000, 10000},
+			Help:        "the caller-side time of a request/response rpc in nanoseconds",
+			Objectives:  rpcClientObjectives,
 			ConstLabels: constLabels,
 		},
-		append([]string{"route", "status", "type", "code"}, additionalLabelsKeys...),
+		append([]string{"route", "status", "code"}, additionalLabelsKeys...),
 	)
 
 	p.countReportersMap[PoolGoDeadlines] = prometheus.NewCounterVec(
@@ -331,14 +319,13 @@ func getPrometheusReporter(
 ) (*PrometheusReporter, error) {
 	once.Do(func() {
 		prometheusReporter = &PrometheusReporter{
-			serverType:            serverType,
-			game:                  config.Game,
-			countReportersMap:     make(map[string]*prometheus.CounterVec),
-			histogramReportersMap: make(map[string]*prometheus.HistogramVec),
-			summaryReportersMap:   make(map[string]*prometheus.SummaryVec),
-			gaugeReportersMap:     make(map[string]*prometheus.GaugeVec),
+			serverType:          serverType,
+			game:                config.Game,
+			countReportersMap:   make(map[string]*prometheus.CounterVec),
+			summaryReportersMap: make(map[string]*prometheus.SummaryVec),
+			gaugeReportersMap:   make(map[string]*prometheus.GaugeVec),
 		}
-		prometheusReporter.registerMetrics(config.ConstLabels, config.AdditionalLabels, metricsSpecs)
+		prometheusReporter.registerMetrics(config.ConstLabels, config.AdditionalLabels, config.RPCClientObjectives, metricsSpecs)
 		http.Handle("/metrics", promhttp.Handler())
 		go (func() {
 			err := http.ListenAndServe(fmt.Sprintf(":%d", config.Prometheus.Port), nil)
@@ -357,17 +344,6 @@ func (p *PrometheusReporter) ReportSummary(metric string, labels map[string]stri
 	if sum != nil {
 		labels = p.ensureLabels(labels)
 		sum.With(labels).Observe(value)
-		return nil
-	}
-	return constants.ErrMetricNotKnown
-}
-
-// ReportHistogram reports a histogram metric
-func (p *PrometheusReporter) ReportHistogram(metric string, labels map[string]string, value float64) error {
-	hist := p.histogramReportersMap[metric]
-	if hist != nil {
-		labels = p.ensureLabels(labels)
-		hist.With(labels).Observe(value)
 		return nil
 	}
 	return constants.ErrMetricNotKnown

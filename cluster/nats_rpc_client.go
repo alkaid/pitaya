@@ -170,12 +170,12 @@ func (ns *NatsRPCClient) Publish(
 		return nil, errors.WithStack(err)
 	}
 
-	if ns.metricsReporters != nil {
+	// Notify 只发布消息不等待回复，耗时只是本地发布开销；计入会把 RPC 平均值和 QPS 拉偏，故只统计请求/响应。
+	if ns.metricsReporters != nil && msg.Type != message.Notify {
 		startTime := time.Now()
 		ctx = pcontext.AddListToPropagateCtx(ctx, constants.StartTimeKey, startTime.UnixNano(), constants.RouteKey, route.String())
 		defer func() {
-			typ := "rpc"
-			metrics.ReportTimingFromCtx(ctx, ns.metricsReporters, typ, err)
+			metrics.ReportTimingFromCtx(ctx, ns.metricsReporters, metrics.RPCClientResponseTime, err)
 		}()
 	}
 
@@ -304,12 +304,12 @@ func (ns *NatsRPCClient) Call(
 
 	var m *nats.Msg
 
-	if ns.metricsReporters != nil {
+	// Notify 只发布消息不等待回复，耗时只是本地发布开销；计入会把 RPC 平均值和 QPS 拉偏，故只统计请求/响应。
+	if ns.metricsReporters != nil && msg.Type != message.Notify {
 		startTime := time.Now()
 		ctx = pcontext.AddListToPropagateCtx(ctx, constants.StartTimeKey, startTime.UnixNano(), constants.RouteKey, route.String())
 		defer func() {
-			typ := "rpc"
-			metrics.ReportTimingFromCtx(ctx, ns.metricsReporters, typ, err)
+			metrics.ReportTimingFromCtx(ctx, ns.metricsReporters, metrics.RPCClientResponseTime, err)
 		}()
 	}
 
@@ -384,14 +384,7 @@ func (ns *NatsRPCClient) Fork(
 	if err != nil {
 		return errors.WithStack(err)
 	}
-	if ns.metricsReporters != nil {
-		startTime := time.Now()
-		ctx = pcontext.AddListToPropagateCtx(ctx, constants.StartTimeKey, startTime.UnixNano(), constants.RouteKey, route.String())
-		defer func() {
-			typ := "rpc"
-			metrics.ReportTimingFromCtx(ctx, ns.metricsReporters, typ, err)
-		}()
-	}
+	// Fork 是广播通知，不等待回复，不计入 RPC 调用方耗时。
 	err = ns.Send(GetForkTopic(route.SvType), marshalledData)
 	return err
 }

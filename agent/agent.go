@@ -70,8 +70,6 @@ var (
 	once sync.Once
 )
 
-const handlerType = "handler"
-
 type (
 	agentImpl struct {
 		Session              session.Session // session
@@ -636,13 +634,13 @@ func (a *agentImpl) write() {
 			// close agent if low-level Conn broken
 			if _, err := a.connWriteWithDeadline(pWrite.data); err != nil {
 				tracing.FinishSpan(pWrite.ctx, err)
-				metrics.ReportTimingFromCtx(pWrite.ctx, a.metricsReporters, handlerType, err)
+				metrics.ReportTimingFromCtx(pWrite.ctx, a.metricsReporters, metrics.ResponseTime, err)
 				logger.Log.Errorf("Failed to write in conn: %s", err.Error())
 				return
 			}
 			var e error
 			tracing.FinishSpan(pWrite.ctx, e)
-			metrics.ReportTimingFromCtx(pWrite.ctx, a.metricsReporters, handlerType, pWrite.err)
+			metrics.ReportTimingFromCtx(pWrite.ctx, a.metricsReporters, metrics.ResponseTime, pWrite.err)
 		case <-a.chStopWrite:
 			return
 		}
@@ -674,7 +672,7 @@ func (a *agentImpl) AnswerWithError(ctx context.Context, mid uint, err error) {
 	defer func() {
 		if e != nil {
 			tracing.FinishSpan(ctx, e)
-			metrics.ReportTimingFromCtx(ctx, a.metricsReporters, handlerType, e)
+			metrics.ReportTimingFromCtx(ctx, a.metricsReporters, metrics.ResponseTime, e)
 		}
 	}()
 	if ctx != nil && err != nil {

@@ -22,13 +22,6 @@ func (r *reporterMgr) ReportSummary(metric string, tags map[string]string, value
 	return nil
 }
 
-func (r *reporterMgr) ReportHistogram(metric string, tags map[string]string, value float64) error {
-	for _, reporter := range r.reporters {
-		reporter.ReportHistogram(metric, tags, value)
-	}
-	return nil
-}
-
 func (r *reporterMgr) ReportGauge(metric string, tags map[string]string, value float64) error {
 	for _, reporter := range r.reporters {
 		reporter.ReportGauge(metric, tags, value)

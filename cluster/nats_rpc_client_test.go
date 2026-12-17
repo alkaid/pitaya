@@ -496,3 +496,41 @@ func TestNatsRPCClientCall(t *testing.T) {
 		})
 	}
 }
+
+// TestNatsRPCClientMetricsOnlyForRequestResponse 校验 RPC 调用方耗时只统计请求/响应：
+// Notify 与 Fork 只发布消息不等待回复，不应上报；请求失败时以 failed 状态上报到独立的 RPC 指标。
+func TestNatsRPCClientMetricsOnlyForRequestResponse(t *testing.T) {
+	s := helpers.GetTestNatsServer(t)
+	defer s.Shutdown()
+	cfg := config.NewDefaultPitayaConfig().Cluster.RPC.Client.Nats
+	cfg.Connect = fmt.Sprintf("nats://%s", s.Addr())
+	cfg.RequestTimeout = time.Duration(300 * time.Millisecond)
+	ctrl := gomock.NewController(t)
+	reporter := metricsmocks.NewMockReporter(ctrl)
+	rpcClient, err := NewNatsRPCClient(cfg, getServer(), []metrics.Reporter{reporter}, nil)
+	assert.NoError(t, err)
+	assert.NoError(t, rpcClient.Init())
+
+	rt := route.NewRoute("sv", "svc", "method")
+	target := getServer()
+	target.Type = uuid.New().String()
+	target.ID = uuid.New().String()
+	ctx := context.Background()
+
+	// 未设置任何期望：以下发布型调用一旦上报，gomock 会直接让测试失败。
+	_, err = rpcClient.Call(ctx, protos.RPCType_User, rt, nil, &message.Message{Type: message.Notify, Data: []byte("notify")}, target)
+	assert.NoError(t, err)
+	_, err = rpcClient.Publish(ctx, protos.RPCType_User, rt, nil, &message.Message{Type: message.Notify, Data: []byte("notify")}, 1)
+	assert.NoError(t, err)
+	assert.NoError(t, rpcClient.Fork(ctx, rt, nil, &message.Message{Type: message.Request, Data: []byte("fork")}))
+
+	reporter.EXPECT().ReportSummary(metrics.RPCClientResponseTime, gomock.Any(), gomock.Any()).Do(
+		func(_ string, tags map[string]string, _ float64) {
+			assert.Equal(t, rt.String(), tags["route"])
+			assert.Equal(t, "failed", tags["status"])
+		},
+	)
+	// 没有订阅者，请求立即失败，应按 failed 上报一次。
+	_, err = rpcClient.Call(ctx, protos.RPCType_User, rt, nil, &message.Message{Type: message.Request, Data: []byte("request")}, target)
+	assert.Error(t, err)
+}

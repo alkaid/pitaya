@@ -23,6 +23,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,4 +179,22 @@ func TestGet(t *testing.T) {
 			assert.Equal(t, table.val, c.Get(table.key))
 		})
 	}
+}
+
+// TestMetricsRPCClientObjectives 校验 RPC 调用方分位数配置：默认不开启，
+// YAML 中以字符串书写的分位数键能解析为 float64，与自定义 summary 的 objectives 写法一致。
+func TestMetricsRPCClientObjectives(t *testing.T) {
+	t.Parallel()
+
+	assert.Empty(t, NewPitayaConfig(NewConfig(viper.New())).Metrics.RPCClientObjectives)
+
+	cfg := viper.New()
+	cfg.SetConfigType("yaml")
+	err := cfg.ReadConfig(strings.NewReader(`
+pitaya:
+  metrics:
+    rpcclientobjectives: {"0.99": 0.001}
+`))
+	assert.NoError(t, err)
+	assert.Equal(t, map[float64]float64{0.99: 0.001}, NewPitayaConfig(NewConfig(cfg)).Metrics.RPCClientObjectives)
 }

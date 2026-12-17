@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/alkaid/pitaya/v2/interfaces"
 	"github.com/alkaid/pitaya/v2/interfaces/mocks"
 	"github.com/alkaid/pitaya/v2/metrics"
+	metricsmocks "github.com/alkaid/pitaya/v2/metrics/mocks"
 	"github.com/alkaid/pitaya/v2/protos"
 	protosmocks "github.com/alkaid/pitaya/v2/protos/mocks"
 	"github.com/alkaid/pitaya/v2/route"
@@ -433,4 +435,34 @@ func TestRemoveServer(t *testing.T) {
 	sv, ok = gc.clientMap.Load(server.ID)
 	assert.Nil(t, sv)
 	assert.False(t, ok)
+}
+
+// TestCallReportsFailedStatus 校验 gRPC 调用失败时耗时指标记为 failed：
+// err 必须在调用结束后再读取，不能在注册 defer 时就求值。
+func TestCallReportsFailedStatus(t *testing.T) {
+	c := config.NewDefaultPitayaConfig().Cluster.RPC.Client.Grpc
+	g, err := getRPCClient(c)
+	assert.NoError(t, err)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	reporter := metricsmocks.NewMockReporter(ctrl)
+	g.metricsReporters = []metrics.Reporter{reporter}
+	mockPitayaClient := protosmocks.NewMockPitayaClient(ctrl)
+	g.clientMap.Store(g.server.ID, &grpcClient{
+		cli:       mockPitayaClient,
+		connected: true,
+	})
+
+	r := route.NewRoute("sv", "svc", "meth")
+	msg := &message.Message{Type: message.Request, Route: r.String(), Data: []byte{0x01}}
+	mockPitayaClient.EXPECT().Call(gomock.Any(), gomock.Any()).Return(nil, errors.New("call failed"))
+	reporter.EXPECT().ReportSummary(metrics.RPCClientResponseTime, gomock.Any(), gomock.Any()).Do(
+		func(_ string, tags map[string]string, _ float64) {
+			assert.Equal(t, r.String(), tags["route"])
+			assert.Equal(t, "failed", tags["status"])
+		},
+	)
+
+	_, err = g.Call(context.Background(), protos.RPCType_Sys, r, nil, msg, g.server)
+	assert.Error(t, err)
 }

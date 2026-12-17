@@ -151,7 +151,10 @@ func (gs *GRPCClient) Call(
 	if gs.metricsReporters != nil {
 		startTime := time.Now()
 		ctxT = pcontext.AddListToPropagateCtx(ctxT, constants.StartTimeKey, startTime.UnixNano(), constants.RouteKey, route.String())
-		defer metrics.ReportTimingFromCtx(ctxT, gs.metricsReporters, "rpc", err)
+		// 用闭包延迟读取 err：直接 defer 调用会在注册时就求值为 nil，失败调用也会被记成 ok。
+		defer func() {
+			metrics.ReportTimingFromCtx(ctxT, gs.metricsReporters, metrics.RPCClientResponseTime, err)
+		}()
 	}
 
 	res, err1 := c.(*grpcClient).call(ctxT, req)

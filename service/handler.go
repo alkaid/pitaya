@@ -56,10 +56,6 @@ import (
 	"github.com/alkaid/pitaya/v2/tracing"
 )
 
-var (
-	handlerType = "handler"
-)
-
 type (
 	// HandlerService service
 	HandlerService struct {
@@ -369,7 +365,7 @@ func (h *HandlerService) localProcess(ctx context.Context, a agent.Agent, route 
 			err := a.GetSession().ResponseMID(ctx, mid, ret)
 			if err != nil {
 				tracing.FinishSpan(ctx, err)
-				metrics.ReportTimingFromCtx(ctx, h.metricsReporters, handlerType, err)
+				metrics.ReportTimingFromCtx(ctx, h.metricsReporters, metrics.ResponseTime, err)
 			}
 		}
 	} else {
@@ -377,7 +373,7 @@ func (h *HandlerService) localProcess(ctx context.Context, a agent.Agent, route 
 			logger.Zap.Error("Failed to process handler message", zap.Error(err))
 			a.AnswerWithError(ctx, mid, err)
 		}
-		metrics.ReportTimingFromCtx(ctx, h.metricsReporters, handlerType, nil)
+		metrics.ReportTimingFromCtx(ctx, h.metricsReporters, metrics.ResponseTime, nil)
 		tracing.FinishSpan(ctx, err)
 	}
 }

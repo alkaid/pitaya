@@ -45,7 +45,6 @@ func TestReportTimingFromCtx(t *testing.T) {
 
 		originalTs := time.Now().UnixNano()
 		expectedRoute := uuid.New().String()
-		expectedType := uuid.New().String()
 		expectedErr := errors.New(uuid.New().String())
 		ctx := pcontext.AddToPropagateCtx(context.Background(), constants.StartTimeKey, originalTs)
 		ctx = pcontext.AddToPropagateCtx(ctx, constants.RouteKey, expectedRoute)
@@ -57,7 +56,7 @@ func TestReportTimingFromCtx(t *testing.T) {
 			},
 		)
 
-		ReportTimingFromCtx(ctx, []Reporter{mockMetricsReporter}, expectedType, expectedErr)
+		ReportTimingFromCtx(ctx, []Reporter{mockMetricsReporter}, ResponseTime, expectedErr)
 	})
 
 	t.Run("test-tags", func(t *testing.T) {
@@ -67,7 +66,6 @@ func TestReportTimingFromCtx(t *testing.T) {
 
 		originalTs := time.Now().UnixNano()
 		expectedRoute := uuid.New().String()
-		expectedType := uuid.New().String()
 		var expectedErr error
 		ctx := pcontext.AddToPropagateCtx(context.Background(), constants.StartTimeKey, originalTs)
 		ctx = pcontext.AddToPropagateCtx(ctx, constants.RouteKey, expectedRoute)
@@ -78,14 +76,13 @@ func TestReportTimingFromCtx(t *testing.T) {
 		expectedTags := map[string]string{
 			"route":  expectedRoute,
 			"status": "ok",
-			"type":   expectedType,
 			"key":    "value",
 			"code":   strconv.Itoa(http.StatusOK),
 		}
 
 		mockMetricsReporter.EXPECT().ReportSummary(ResponseTime, expectedTags, gomock.Any())
 
-		ReportTimingFromCtx(ctx, []Reporter{mockMetricsReporter}, expectedType, expectedErr)
+		ReportTimingFromCtx(ctx, []Reporter{mockMetricsReporter}, ResponseTime, expectedErr)
 	})
 
 	t.Run("test-tags-not-correct-type", func(t *testing.T) {
@@ -95,7 +92,6 @@ func TestReportTimingFromCtx(t *testing.T) {
 
 		originalTs := time.Now().UnixNano()
 		expectedRoute := uuid.New().String()
-		expectedType := uuid.New().String()
 		var expectedErr error
 		ctx := pcontext.AddToPropagateCtx(context.Background(), constants.StartTimeKey, originalTs)
 		ctx = pcontext.AddToPropagateCtx(ctx, constants.RouteKey, expectedRoute)
@@ -104,13 +100,12 @@ func TestReportTimingFromCtx(t *testing.T) {
 		expectedTags := map[string]string{
 			"route":  expectedRoute,
 			"status": "ok",
-			"type":   expectedType,
 			"code":   strconv.Itoa(http.StatusOK),
 		}
 
 		mockMetricsReporter.EXPECT().ReportSummary(ResponseTime, expectedTags, gomock.Any())
 
-		ReportTimingFromCtx(ctx, []Reporter{mockMetricsReporter}, expectedType, expectedErr)
+		ReportTimingFromCtx(ctx, []Reporter{mockMetricsReporter}, ResponseTime, expectedErr)
 	})
 
 	t.Run("test-failed-route-with-pitaya-error", func(t *testing.T) {
@@ -120,7 +115,6 @@ func TestReportTimingFromCtx(t *testing.T) {
 
 		originalTs := time.Now().UnixNano()
 		expectedRoute := uuid.New().String()
-		expectedType := uuid.New().String()
 		expectedErr := apierrors.NotFound("GAME-404", "error", "")
 		ctx := pcontext.AddToPropagateCtx(context.Background(), constants.StartTimeKey, originalTs)
 		ctx = pcontext.AddToPropagateCtx(ctx, constants.RouteKey, expectedRoute)
@@ -128,11 +122,10 @@ func TestReportTimingFromCtx(t *testing.T) {
 		mockMetricsReporter.EXPECT().ReportSummary(ResponseTime, map[string]string{
 			"route":  expectedRoute,
 			"status": "failed",
-			"type":   expectedType,
 			"code":   strconv.Itoa(http.StatusNotFound),
 		}, gomock.Any())
 
-		ReportTimingFromCtx(ctx, []Reporter{mockMetricsReporter}, expectedType, expectedErr)
+		ReportTimingFromCtx(ctx, []Reporter{mockMetricsReporter}, ResponseTime, expectedErr)
 	})
 
 	t.Run("test-failed-route", func(t *testing.T) {
@@ -142,7 +135,6 @@ func TestReportTimingFromCtx(t *testing.T) {
 
 		originalTs := time.Now().UnixNano()
 		expectedRoute := uuid.New().String()
-		expectedType := uuid.New().String()
 		expectedErr := errors.New("error")
 		ctx := pcontext.AddToPropagateCtx(context.Background(), constants.StartTimeKey, originalTs)
 		ctx = pcontext.AddToPropagateCtx(ctx, constants.RouteKey, expectedRoute)
@@ -150,11 +142,30 @@ func TestReportTimingFromCtx(t *testing.T) {
 		mockMetricsReporter.EXPECT().ReportSummary(ResponseTime, map[string]string{
 			"route":  expectedRoute,
 			"status": "failed",
-			"type":   expectedType,
 			"code":   strconv.Itoa(http.StatusInternalServerError),
 		}, gomock.Any())
 
-		ReportTimingFromCtx(ctx, []Reporter{mockMetricsReporter}, expectedType, expectedErr)
+		ReportTimingFromCtx(ctx, []Reporter{mockMetricsReporter}, ResponseTime, expectedErr)
+	})
+
+	t.Run("test-rpc-client-metric", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		mockMetricsReporter := mocks.NewMockReporter(ctrl)
+
+		originalTs := time.Now().UnixNano()
+		expectedRoute := uuid.New().String()
+		ctx := pcontext.AddToPropagateCtx(context.Background(), constants.StartTimeKey, originalTs)
+		ctx = pcontext.AddToPropagateCtx(ctx, constants.RouteKey, expectedRoute)
+
+		// RPC 调用方耗时必须写入独立指标，标签与 handler 指标一致且不带 type。
+		mockMetricsReporter.EXPECT().ReportSummary(RPCClientResponseTime, map[string]string{
+			"route":  expectedRoute,
+			"status": "ok",
+			"code":   strconv.Itoa(http.StatusOK),
+		}, gomock.Any())
+
+		ReportTimingFromCtx(ctx, []Reporter{mockMetricsReporter}, RPCClientResponseTime, nil)
 	})
 }
 
